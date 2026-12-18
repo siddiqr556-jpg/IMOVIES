@@ -1,24 +1,21 @@
+
 const express = require("express");
 const crypto = require("crypto");
-
-const router = express.Router();
-
 const Booking = require("../models/Booking");
 const authMiddleware = require("../middleware/authMiddleware");
 
-const seatPrices = {
-  Recliner: 300,
-  Sofa: 250,
-  "First Class": 180,
-  "Second Class": 120,
-};
+const router = express.Router();
 
-// CREATE BOOKING
+const FRONTEND_URL =
+  process.env.FRONTEND_URL || "http://localhost:5173";
+
+// CREATE A NEW BOOKING
 router.post("/", authMiddleware, async (req, res) => {
   try {
     const {
       city,
       movieTitle,
+      moviePoster,
       theatre,
       showDate,
       showTime,
@@ -33,57 +30,61 @@ router.post("/", authMiddleware, async (req, res) => {
       !showDate ||
       !showTime ||
       !Array.isArray(seats) ||
-      seats.length === 0 ||
-      seats.length > 10
+      seats.length === 0
     ) {
       return res.status(400).json({
         success: false,
-        message: "Select between 1 and 10 valid seats.",
+        message: "Please provide all booking details.",
+      });
+    }
+
+    if (seats.length > 10) {
+      return res.status(400).json({
+        success: false,
+        message: "You can book a maximum of 10 seats.",
       });
     }
 
     if (paymentMethod !== "UPI") {
       return res.status(400).json({
         success: false,
-        message: "Only UPI demo payment is supported.",
+        message: "Invalid payment method.",
       });
     }
 
-    const seatNumbers = seats.map((seat) => seat.seatNumber);
+    const validCategories = {
+      Recliner: 300,
+      Sofa: 250,
+      "First Class": 180,
+      "Second Class": 120,
+    };
 
-    if (
-      seats.some(
-        (seat) =>
-          !seat.seatNumber ||
-          !seatPrices[seat.category]
-      ) ||
-      new Set(seatNumbers).size !== seatNumbers.length
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid or duplicate seats.",
-      });
-    }
+    let totalAmount = 0;
 
-    const pricedSeats = seats.map((seat) => ({
-      seatNumber: seat.seatNumber,
-      category: seat.category,
-      price: seatPrices[seat.category],
-    }));
+    const validatedSeats = seats.map((seat) => {
+      if (
+        !seat.seatNumber ||
+        !validCategories[seat.category]
+      ) {
+        throw new Error("Invalid seat details.");
+      }
 
-    const totalAmount = pricedSeats.reduce(
-      (total, seat) => total + seat.price,
-      0
-    );
+      const price = validCategories[seat.category];
+      totalAmount += price;
+
+      return {
+        seatNumber: seat.seatNumber,
+        category: seat.category,
+        price,
+      };
+    });
 
     const bookingReference =
-      "CN-" + crypto.randomBytes(5).toString("hex").toUpperCase();
-
-    // Set this to your deployed frontend URL when deploying.
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+      "CN-" +
+      crypto.randomBytes(5).toString("hex").toUpperCase();
 
     const ticketUrl =
-      `${frontendUrl}/ticket/${bookingReference}`;
+      `${FRONTEND_URL}/ticket/${bookingReference}`;
 
     const booking = await Booking.create({
       userId: req.user._id,
@@ -91,10 +92,11 @@ router.post("/", authMiddleware, async (req, res) => {
       ticketUrl,
       city,
       movieTitle,
+      moviePoster: moviePoster || "",
       theatre,
       showDate,
       showTime,
-      seats: pricedSeats,
+      seats: validatedSeats,
       totalAmount,
       paymentMethod: "UPI",
       paymentStatus: "PAID",
@@ -103,43 +105,72 @@ router.post("/", authMiddleware, async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Booking confirmed successfully!",
+      message: "Booking confirmed successfully.",
       booking,
     });
   } catch (error) {
-    console.error("Booking error:", error);
+    console.error("Booking creation error:", error);
 
-    return res.status(500).json({
+    return res.status(400).json({
       success: false,
-      message: "Unable to confirm your booking.",
+      message: error.message || "Unable to create booking.",
     });
   }
 });
 
-// PUBLIC TICKET DETAILS
-// Anyone with the unique booking URL can view the ticket.
+// GET ALL BOOKINGS FOR THE LOGGED-IN USER
+router.get("/my-bookings", authMiddleware, async (req, res) => {
+  try {
+    const bookings = await Booking.find({
+      userId: req.user._id,
+      paymentStatus: "PAID",
+    })
+      .select(
+        "bookingReference ticketUrl city movieTitle moviePoster theatre showDate showTime seats totalAmount paymentMethod paymentStatus paidAt createdAt"
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      count: bookings.length,
+      bookings,
+    });
+  } catch (error) {
+    console.error("My bookings error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch your bookings.",
+    });
+  }
+});
+
+// GET A DIGITAL TICKET BY BOOKING REFERENCE
 router.get("/ticket/:bookingReference", async (req, res) => {
   try {
     const booking = await Booking.findOne({
       bookingReference: req.params.bookingReference,
       paymentStatus: "PAID",
-    }).select(
-      "bookingReference city movieTitle theatre showDate showTime seats totalAmount paymentMethod paymentStatus paidAt createdAt"
-    );
+    })
+      .select(
+        "bookingReference ticketUrl city movieTitle moviePoster theatre showDate showTime seats totalAmount paymentMethod paymentStatus paidAt createdAt"
+      )
+      .lean();
 
     if (!booking) {
       return res.status(404).json({
         success: false,
-        message: "Ticket not found or booking is not confirmed.",
+        message: "Ticket not found.",
       });
     }
 
-    return res.json({
+    return res.status(200).json({
       success: true,
       booking,
     });
   } catch (error) {
-    console.error("Ticket lookup error:", error);
+    console.error("Ticket fetch error:", error);
 
     return res.status(500).json({
       success: false,

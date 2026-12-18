@@ -2,9 +2,16 @@
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
-const API_URL = "http://localhost:5000";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-function Ticket({ bookingReference }) {
+function Ticket({ bookingReference: propBookingReference }) {
+  const routeBookingReference =
+    window.location.pathname.split("/").filter(Boolean).pop();
+
+  const bookingReference =
+    propBookingReference ||
+    (routeBookingReference !== "ticket" ? routeBookingReference : "");
+
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -19,20 +26,20 @@ function Ticket({ bookingReference }) {
 
       try {
         const response = await fetch(
-          `${API_URL}/api/bookings/ticket/${encodeURIComponent(bookingReference)}`
+          `${API_URL}/api/bookings/ticket/${encodeURIComponent(
+            bookingReference
+          )}`
         );
 
         const data = await response.json();
 
-        if (!response.ok || !data.success) {
-          setMessage(data.message || "Ticket not found.");
-          return;
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load ticket.");
         }
 
-        setBooking(data.booking);
-      } catch (err) {
-        console.error("Ticket error:", err);
-        setMessage("Unable to connect to the server. Please check your backend.");
+        setBooking(data.booking || data);
+      } catch (error) {
+        setMessage(error.message || "Unable to load your ticket.");
       } finally {
         setLoading(false);
       }
@@ -49,103 +56,157 @@ function Ticket({ bookingReference }) {
     );
   }
 
-  if (!booking) {
+  if (message || !booking) {
     return (
       <div style={styles.page}>
         <div style={styles.ticket}>
-          <h1 style={styles.logo}>IMOVIES</h1>
-          <h2>Ticket Unavailable</h2>
-          <p>{message}</p>
-          <button style={styles.button} onClick={() => window.location.href = "/"}>
-            Back to Home
-          </button>
+          <h2>Ticket Not Available</h2>
+          <p>{message || "Booking details could not be found."}</p>
         </div>
       </div>
     );
   }
 
+  const moviePoster = booking.moviePoster || "";
+
   const ticketUrl =
     booking.ticketUrl ||
-    `${window.location.origin}/ticket/${booking.bookingReference}`;
+    `${window.location.origin}/ticket/${encodeURIComponent(
+      bookingReference
+    )}`;
+
+  // Read the correct date field from the booking.
+  const ticketDate =
+    booking.showDate || booking.date || "Not available";
+
+  // Read the correct showtime field from the booking.
+  const ticketTime =
+    booking.showTime || booking.time || "Not available";
+
+  // Convert seat objects into readable seat numbers.
+  const seats = Array.isArray(booking.seats)
+    ? booking.seats
+        .map((seat) => {
+          if (typeof seat === "string") return seat;
+          return seat?.seatNumber || seat?.number || "";
+        })
+        .filter(Boolean)
+        .join(", ") || "Not available"
+    : booking.seats || "Not available";
 
   return (
     <div style={styles.page}>
       <div style={styles.ticket}>
-        <h1 style={styles.logo}>IMOVIES</h1>
+        <div style={styles.header}>
+          <h1>CINENOVA</h1>
+          <p>Your Movie Ticket</p>
+        </div>
 
-        <h3 style={styles.success}>✓ BOOKING CONFIRMED</h3>
+        {moviePoster && (
+          <img
+            src={moviePoster}
+            alt={booking.movieTitle || "Movie poster"}
+            style={styles.poster}
+            onError={(event) => {
+              event.currentTarget.style.display = "none";
+            }}
+          />
+        )}
 
-        <h2 style={styles.movie}>{booking.movieTitle}</h2>
-
-        <p style={styles.reference}>
-          Booking Reference:
-          <br />
-          <b>{booking.bookingReference}</b>
-        </p>
+        <h2 style={styles.movieTitle}>
+          {booking.movieTitle || "Movie"}
+        </h2>
 
         <div style={styles.details}>
-          <div>
-            <span>THEATRE</span>
-            <b>{booking.theatre}</b>
+          <div style={styles.detailRow}>
+            <span>Booking Reference</span>
+            <strong>{booking.bookingReference || bookingReference}</strong>
           </div>
-          <div>
-            <span>CITY</span>
-            <b>{booking.city}</b>
+
+          <div style={styles.detailRow}>
+            <span>City</span>
+            <strong>{booking.city || "Not available"}</strong>
           </div>
-          <div>
-            <span>DATE</span>
-            <b>{booking.showDate}</b>
+
+          <div style={styles.detailRow}>
+            <span>Theatre</span>
+            <strong>{booking.theatre || "Not available"}</strong>
           </div>
-          <div>
-            <span>SHOW TIME</span>
-            <b>{booking.showTime}</b>
+
+          <div style={styles.detailRow}>
+            <span>Date</span>
+            <strong>{ticketDate}</strong>
+          </div>
+
+          <div style={styles.detailRow}>
+            <span>Show Time</span>
+            <strong>{ticketTime}</strong>
+          </div>
+
+          <div style={styles.detailRow}>
+            <span>Seats</span>
+            <strong>{seats}</strong>
+          </div>
+
+          <div style={styles.detailRow}>
+            <span>Amount Paid</span>
+            <strong>
+              ₹{booking.totalAmount ?? booking.amount ?? 0}
+            </strong>
+          </div>
+
+          <div style={styles.detailRow}>
+            <span>Payment Method</span>
+            <strong>{booking.paymentMethod || "UPI"}</strong>
+          </div>
+
+          <div style={styles.detailRow}>
+            <span>Booking Status</span>
+            <strong style={styles.paid}>
+              {booking.paymentStatus || "PAID"}
+            </strong>
           </div>
         </div>
-
-        <div style={styles.seats}>
-          <h3>Your Selected Seats</h3>
-
-          {booking.seats.map((seat) => (
-            <div key={seat.seatNumber} style={styles.seat}>
-              <b>{seat.seatNumber}</b>
-              <span>{seat.category}</span>
-              <span>₹{seat.price}</span>
-            </div>
-          ))}
-        </div>
-
-        <div style={styles.total}>
-          <span>Total Amount</span>
-          <strong>₹{booking.totalAmount}</strong>
-        </div>
-
-        <p style={styles.payment}>
-          Payment Method: {booking.paymentMethod} Demo
-          <br />
-          Payment Status: {booking.paymentStatus}
-        </p>
 
         <div style={styles.qrSection}>
-          <h3>Your Digital Ticket QR Code</h3>
-          <QRCodeSVG value={ticketUrl} size={190} level="H" includeMargin />
-          <p>Scan this QR code to view your ticket details.</p>
+          <h3>Scan Your Ticket</h3>
+
+          <div style={styles.qrContainer}>
+            <QRCodeSVG
+              value={ticketUrl}
+              size={240}
+              level="H"
+              bgColor="#000000"
+              fgColor="#ffffff"
+              includeMargin={true}
+              imageSettings={
+                moviePoster
+                  ? {
+                      src: moviePoster,
+                      width: 64,
+                      height: 64,
+                      excavate: true,
+                      opacity: 1,
+                    }
+                  : undefined
+              }
+              title={`${booking.movieTitle || "Movie"} Ticket QR Code`}
+            />
+          </div>
+
+          <p>Show this QR code with your ticket at the theatre.</p>
         </div>
 
-        <p style={styles.note}>
-          Please show this digital ticket at the theatre.
-          <br />
-          This is a student project demo ticket.
-        </p>
-
-        <button style={styles.button} onClick={() => window.print()}>
-          Print Ticket
-        </button>
+        <div style={styles.footer}>
+          <p>Thank you for booking with CINENOVA!</p>
+          <p>Enjoy your movie experience.</p>
+        </div>
 
         <button
-          style={styles.homeButton}
-          onClick={() => window.location.href = "/"}
+          style={styles.printButton}
+          onClick={() => window.print()}
         >
-          Back to Home
+          Print Ticket
         </button>
       </div>
     </div>
@@ -155,107 +216,95 @@ function Ticket({ bookingReference }) {
 const styles = {
   page: {
     minHeight: "100vh",
-    background: "#080808",
-    color: "white",
+    background: "#101010",
+    color: "#ffffff",
+    padding: "35px 15px",
     display: "flex",
     justifyContent: "center",
-    alignItems: "center",
-    padding: "25px 12px",
+    alignItems: "flex-start",
     fontFamily: "Arial, sans-serif",
   },
+
   ticket: {
-    width: "600px",
-    maxWidth: "100%",
-    background: "#171717",
+    width: "100%",
+    maxWidth: "480px",
+    background: "#1c1c1c",
     border: "1px solid #444",
     borderRadius: "16px",
-    padding: "28px",
+    padding: "25px",
     textAlign: "center",
+    boxSizing: "border-box",
   },
-  logo: {
-    color: "#ed101c",
-    fontSize: "36px",
-    letterSpacing: "6px",
+
+  header: {
+    borderBottom: "1px dashed #666",
+    paddingBottom: "15px",
+    marginBottom: "20px",
   },
-  success: {
-    color: "#4ade80",
-  },
-  movie: {
-    fontSize: "28px",
-  },
-  reference: {
-    color: "#ccc",
-    overflowWrap: "anywhere",
-  },
-  details: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: "18px",
-    textAlign: "left",
-    background: "#242424",
-    padding: "20px",
+
+  poster: {
+    width: "150px",
+    height: "210px",
+    objectFit: "cover",
     borderRadius: "10px",
-    marginTop: "25px",
+    marginBottom: "15px",
   },
-  seats: {
-    marginTop: "25px",
+
+  movieTitle: {
+    color: "#ffcc00",
+    marginBottom: "22px",
+  },
+
+  details: {
     textAlign: "left",
+    borderTop: "1px solid #444",
+    borderBottom: "1px solid #444",
+    padding: "12px 0",
   },
-  seat: {
+
+  detailRow: {
     display: "flex",
     justifyContent: "space-between",
-    gap: "10px",
-    padding: "12px",
-    marginTop: "8px",
-    background: "#242424",
-    borderRadius: "7px",
+    alignItems: "flex-start",
+    gap: "15px",
+    padding: "9px 0",
+    fontSize: "14px",
   },
-  total: {
-    display: "flex",
-    justifyContent: "space-between",
-    marginTop: "25px",
-    padding: "18px",
-    background: "#30270c",
-    borderRadius: "9px",
-    color: "#ffca19",
-    fontSize: "21px",
+
+  paid: {
+    color: "#39d98a",
   },
-  payment: {
-    color: "#ccc",
-    lineHeight: "1.8",
-  },
+
   qrSection: {
-    marginTop: "28px",
-    padding: "22px",
-    background: "white",
-    color: "#111",
-    borderRadius: "12px",
-  },
-  note: {
-    color: "#aaa",
-    fontSize: "13px",
-    lineHeight: "1.7",
     marginTop: "25px",
   },
-  button: {
-    width: "100%",
-    padding: "14px",
-    marginTop: "15px",
-    background: "#ffca19",
-    color: "#111",
-    border: "none",
-    borderRadius: "8px",
-    fontWeight: "bold",
-    cursor: "pointer",
+
+  qrContainer: {
+    display: "inline-block",
+    background: "#000000",
+    padding: "12px",
+    borderRadius: "10px",
+    margin: "10px 0",
   },
-  homeButton: {
+
+  footer: {
+    borderTop: "1px dashed #666",
+    marginTop: "20px",
+    paddingTop: "15px",
+    color: "#cccccc",
+    fontSize: "13px",
+  },
+
+  printButton: {
     width: "100%",
     padding: "13px",
-    marginTop: "10px",
-    background: "#333",
-    color: "white",
+    marginTop: "18px",
     border: "none",
     borderRadius: "8px",
+    background: "#ffcc00",
+    color: "#111111",
+    fontWeight: "bold",
+    fontSize: "15px",
     cursor: "pointer",
   },
 };

@@ -7,16 +7,13 @@ import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-// Detect a ticket URL such as /ticket/CN-1234567890
 const getTicketReference = () => {
   const match = window.location.pathname.match(/^\/ticket\/([^/]+)\/?$/);
-
   return match ? decodeURIComponent(match[1]) : null;
 };
 
 function App() {
   const [ticketReference] = useState(getTicketReference);
-
   const [showIntro, setShowIntro] = useState(!ticketReference);
   const [authPage, setAuthPage] = useState(null);
 
@@ -39,17 +36,39 @@ function App() {
     return <Intro onFinish={() => setShowIntro(false)} />;
   }
 
+  // ========================================
+  // SIGNUP
+  // ========================================
+
   const handleSignup = async (formData) => {
     try {
       setLoading(true);
       setMessage("");
+
+      const mobile = formData.mobile.trim().replace(/[\s()-]/g, "");
+      const email = formData.email.trim().toLowerCase();
+
+      if (!/^\+?\d{10,15}$/.test(mobile)) {
+        setMessage("Please enter a valid mobile number.");
+        return;
+      }
+
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setMessage("Please enter a valid email address or leave it empty.");
+        return;
+      }
 
       const response = await fetch(`${API_URL}/api/auth/signup`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          mobile,
+          email: email || null,
+          password: formData.password,
+        }),
       });
 
       const data = await response.json();
@@ -61,6 +80,7 @@ function App() {
 
       setMessage("Account created successfully! Please login.");
       setAuthPage("login");
+
     } catch (error) {
       console.error("Signup error:", error);
       setMessage("Cannot connect to server. Check your backend.");
@@ -69,23 +89,42 @@ function App() {
     }
   };
 
+  // ========================================
+  // LOGIN USING MOBILE NUMBER
+  // ========================================
+
   const handleLogin = async (formData) => {
     try {
       setLoading(true);
       setMessage("");
+
+      const mobile = formData.mobile.trim().replace(/[\s()-]/g, "");
+
+      if (!/^\+?\d{10,15}$/.test(mobile)) {
+        setMessage("Please enter a valid mobile number.");
+        return;
+      }
+
+      if (!formData.password) {
+        setMessage("Please enter your password.");
+        return;
+      }
 
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          mobile,
+          password: formData.password,
+        }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Invalid email or password.");
+        setMessage(data.message || "Mobile number or password is incorrect.");
         return;
       }
 
@@ -105,6 +144,7 @@ function App() {
       setMessage("");
 
       window.dispatchEvent(new Event("userLoggedIn"));
+
     } catch (error) {
       console.error("Login error:", error);
       setMessage("Cannot connect to server. Check your backend.");
@@ -112,6 +152,10 @@ function App() {
       setLoading(false);
     }
   };
+
+  // ========================================
+  // LOGOUT
+  // ========================================
 
   const handleLogout = () => {
     localStorage.removeItem("imoviesToken");
@@ -122,7 +166,10 @@ function App() {
     setMessage("");
   };
 
-  // Open the digital ticket after booking confirmation.
+  // ========================================
+  // BOOKING CONFIRMATION
+  // ========================================
+
   const handleBookingConfirmed = (booking) => {
     if (booking?.ticketUrl) {
       window.location.href = booking.ticketUrl;
@@ -130,6 +177,10 @@ function App() {
       window.location.href = `/ticket/${booking.bookingReference}`;
     }
   };
+
+  // ========================================
+  // MAIN UI
+  // ========================================
 
   return (
     <>
@@ -148,6 +199,7 @@ function App() {
       {authPage && (
         <div className="auth-screen">
           <div className="auth-card">
+
             <button
               className="auth-close"
               type="button"
@@ -171,42 +223,57 @@ function App() {
                 : "Login to continue your booking"}
             </p>
 
-            {message && <p className="auth-message">{message}</p>}
+            {message && (
+              <p className="auth-message">{message}</p>
+            )}
+
+            {/* SIGNUP */}
 
             {authPage === "signup" ? (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
+
                   const form = event.currentTarget;
 
                   handleSignup({
-                    name: form.elements.name.value.trim(),
-                    mobile: form.elements.mobile.value.trim(),
-                    email: form.elements.email.value.trim(),
+                    name: form.elements.name.value,
+                    mobile: form.elements.mobile.value,
+                    email: form.elements.email.value,
                     password: form.elements.password.value,
                   });
                 }}
               >
-                <input name="name" placeholder="Full Name" required />
+
+                <input
+                  name="name"
+                  type="text"
+                  placeholder="Full Name"
+                  autoComplete="name"
+                  required
+                />
 
                 <input
                   name="mobile"
                   type="tel"
                   placeholder="Mobile Number"
+                  autoComplete="tel"
+                  maxLength="16"
                   required
                 />
 
                 <input
                   name="email"
-                  type="email"
-                  placeholder="Email Address"
-                  required
+                  type="text"
+                  placeholder="Email Address (Optional)"
+                  autoComplete="email"
                 />
 
                 <input
                   name="password"
                   type="password"
                   placeholder="Password"
+                  autoComplete="new-password"
                   minLength="6"
                   required
                 />
@@ -214,23 +281,31 @@ function App() {
                 <button type="submit" disabled={loading}>
                   {loading ? "Creating Account..." : "SIGN UP"}
                 </button>
+
               </form>
             ) : (
+
+              /* LOGIN */
+
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
+
                   const form = event.currentTarget;
 
                   handleLogin({
-                    email: form.elements.email.value.trim(),
+                    mobile: form.elements.mobile.value,
                     password: form.elements.password.value,
                   });
                 }}
               >
+
                 <input
-                  name="email"
-                  type="email"
-                  placeholder="Email Address"
+                  name="mobile"
+                  type="tel"
+                  placeholder="Registered Mobile Number"
+                  autoComplete="tel"
+                  maxLength="16"
                   required
                 />
 
@@ -238,14 +313,18 @@ function App() {
                   name="password"
                   type="password"
                   placeholder="Password"
+                  autoComplete="current-password"
                   required
                 />
 
                 <button type="submit" disabled={loading}>
                   {loading ? "Logging In..." : "LOGIN"}
                 </button>
+
               </form>
             )}
+
+            {/* SWITCH SIGNUP / LOGIN */}
 
             <p className="auth-switch">
               {authPage === "signup"
@@ -257,7 +336,9 @@ function App() {
                 disabled={loading}
                 onClick={() => {
                   setMessage("");
-                  setAuthPage(authPage === "signup" ? "login" : "signup");
+                  setAuthPage(
+                    authPage === "signup" ? "login" : "signup"
+                  );
                 }}
               >
                 {authPage === "signup" ? "Login" : "Sign Up"}
@@ -274,6 +355,7 @@ function App() {
             >
               Continue Browsing Movies
             </button>
+
           </div>
         </div>
       )}

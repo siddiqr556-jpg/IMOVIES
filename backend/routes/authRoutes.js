@@ -6,6 +6,11 @@ const User = require("../models/User");
 
 const router = express.Router();
 
+// Normalize mobile numbers
+const normalizeMobile = (mobile) => {
+  return String(mobile || "").trim().replace(/[\s()-]/g, "");
+};
+
 // ========================================
 // SIGNUP API
 // ========================================
@@ -14,36 +19,72 @@ router.post("/signup", async (req, res) => {
   try {
     const { name, mobile, email, password } = req.body;
 
-    if (!name || !mobile || !email || !password) {
+    if (!name || !mobile || !password) {
       return res.status(400).json({
         success: false,
-        message: "Please fill all required fields."
+        message: "Name, mobile number and password are required."
       });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    const cleanMobile = mobile.trim();
+    const cleanName = name.trim();
+    const cleanMobile = normalizeMobile(mobile);
+    const cleanEmail = email ? email.trim().toLowerCase() : null;
 
-    const existingUser = await User.findOne({
-      $or: [
-        { email: cleanEmail },
-        { mobile: cleanMobile }
-      ]
+    if (!/^\+?\d{10,15}$/.test(cleanMobile)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid mobile number."
+      });
+    }
+
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address."
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 6 characters."
+      });
+    }
+
+    // Check existing mobile number
+    const existingMobile = await User.findOne({
+      mobile: cleanMobile
     });
 
-    if (existingUser) {
+    if (existingMobile) {
       return res.status(409).json({
         success: false,
-        message: "Account already exists. Please login."
+        message: "Mobile number already registered. Please login."
       });
     }
 
+    // Check email only when supplied
+    if (cleanEmail) {
+      const existingEmail = await User.findOne({
+        email: cleanEmail
+      });
+
+      if (existingEmail) {
+        return res.status(409).json({
+          success: false,
+          message: "Email already registered. Please use another email."
+        });
+      }
+    }
+
+    // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Create user without email if email is empty
     const newUser = await User.create({
-      name: name.trim(),
+      name: cleanName,
       mobile: cleanMobile,
-      email: cleanEmail,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
       password: hashedPassword
     });
 
@@ -59,7 +100,7 @@ router.post("/signup", async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: "Email or mobile number already registered."
+        message: "Mobile number or email already registered."
       });
     }
 
@@ -71,39 +112,44 @@ router.post("/signup", async (req, res) => {
 });
 
 // ========================================
-// LOGIN API
+// LOGIN API - MOBILE NUMBER
 // ========================================
 
 router.post("/login", async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { mobile, password } = req.body;
 
-    if (!email || !password) {
+    if (!mobile || !password) {
       return res.status(400).json({
         success: false,
-        message: "Enter email and password."
+        message: "Enter your mobile number and password."
       });
     }
 
     if (!process.env.JWT_SECRET) {
-      console.error("JWT_SECRET is missing from backend configuration.");
-
       return res.status(500).json({
         success: false,
         message: "Server authentication configuration error."
       });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    const cleanMobile = normalizeMobile(mobile);
+
+    if (!/^\+?\d{10,15}$/.test(cleanMobile)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid mobile number."
+      });
+    }
 
     const user = await User.findOne({
-      email: cleanEmail
+      mobile: cleanMobile
     });
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid email or password."
+        message: "Mobile number or password is incorrect."
       });
     }
 
@@ -115,27 +161,28 @@ router.post("/login", async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Invalid email or password."
+        message: "Mobile number or password is incorrect."
       });
     }
 
-    // Create login token
+    // Generate JWT token
     const token = jwt.sign(
       { userId: user._id.toString() },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );
 
-    console.log("Login successful for:", user.email);
+    console.log("Login successful for mobile:", user.mobile);
 
     return res.status(200).json({
       success: true,
       message: "Login successful!",
-      token: token,
+      token,
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        mobile: user.mobile,
+        email: user.email || null
       }
     });
 

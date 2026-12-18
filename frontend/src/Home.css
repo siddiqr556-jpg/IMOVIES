@@ -1,4 +1,3 @@
-
 /* ========================================
    GLOBAL STYLING
 ======================================== */
@@ -33,6 +32,8 @@ button {
   min-height: 100vh;
   background: #080808;
   overflow-x: hidden;
+  position: relative;
+  isolation: isolate;
 }
 
 /* ========================================
@@ -47,8 +48,10 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 25px;
-  background: #111;
-  border-bottom: 1px solid #292929;
+  background: linear-gradient(90deg, #101722, #14283b, #101722);
+  border-bottom: 1px solid rgba(160, 220, 255, 0.3);
+  position: relative;
+  z-index: 2;
 }
 
 .logo {
@@ -78,7 +81,7 @@ button {
 }
 
 .nav-links a:hover {
-  color: #ffca19;
+  color: #a8e5ff;
 }
 
 .city-selector {
@@ -134,11 +137,15 @@ button {
   background:
     radial-gradient(
       ellipse at 80% 48%,
-      rgba(115, 13, 30, 0.75) 0%,
-      rgba(48, 8, 17, 0.7) 30%,
-      transparent 65%
+      rgba(35, 100, 150, 0.42) 0%,
+      transparent 60%
     ),
-    linear-gradient(110deg, #080808, #13090c 65%, #080808);
+    linear-gradient(
+      110deg,
+      #080d17,
+      #102238 55%,
+      #080808
+    );
 }
 
 .hero-content {
@@ -151,9 +158,23 @@ button {
   align-items: flex-start;
 }
 
+.winter-greeting {
+  display: inline-block;
+  margin: 0 0 18px;
+  padding: 9px 15px;
+  color: #dff6ff;
+  background: rgba(100, 180, 230, 0.13);
+  border: 1px solid rgba(170, 225, 255, 0.4);
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.2px;
+  box-shadow: 0 0 18px rgba(120, 200, 255, 0.12);
+}
+
 .hero-eyebrow {
   margin: 0 0 18px;
-  color: #ddd;
+  color: #a8e5ff;
   font-size: 17px;
   letter-spacing: 1px;
 }
@@ -163,6 +184,7 @@ button {
   color: white;
   font-size: 42px;
   line-height: 1.2;
+  text-shadow: 0 0 18px rgba(120, 200, 255, 0.3);
 }
 
 .hero-description {
@@ -176,7 +198,7 @@ button {
   display: inline-block;
   margin-top: 10px;
   padding: 15px 30px;
-  background: #ffca19;
+  background: linear-gradient(135deg, #d9f3ff, #ffca19);
   color: #111;
   border: none;
   border-radius: 9px;
@@ -184,12 +206,13 @@ button {
   font-weight: bold;
   text-decoration: none;
   transition: 0.3s ease;
+  box-shadow: 0 0 18px rgba(160, 220, 255, 0.25);
 }
 
 .explore-btn:hover {
   background: white;
   transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(255, 202, 25, 0.2);
+  box-shadow: 0 8px 20px rgba(160, 220, 255, 0.3);
 }
 
 /* ========================================
@@ -206,6 +229,7 @@ button {
   gap: 17px;
   position: relative;
   perspective: 1000px;
+  z-index: 2;
 }
 
 .hero-poster {
@@ -278,7 +302,15 @@ button {
 
 .movies-section {
   padding: 38px 5% 75px;
-  background: #080808;
+  background:
+    radial-gradient(
+      ellipse at top,
+      rgba(40, 90, 130, 0.12),
+      transparent 65%
+    ),
+    #080d14;
+  position: relative;
+  z-index: 1;
 }
 
 .section-heading {
@@ -320,8 +352,8 @@ button {
 }
 
 .movie-search:focus {
-  border-color: #ffca19;
-  box-shadow: 0 0 8px rgba(255, 202, 25, 0.15);
+  border-color: #a8e5ff;
+  box-shadow: 0 0 8px rgba(160, 220, 255, 0.2);
 }
 
 .movie-search::placeholder {
@@ -343,14 +375,14 @@ button {
   min-width: 0;
   overflow: hidden;
   background: #171717;
-  border: 1px solid #292929;
+  border: 1px solid rgba(160, 220, 255, 0.2);
   border-radius: 12px;
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .movie-card:hover {
   transform: translateY(-7px);
-  box-shadow: 0 8px 25px rgba(255, 202, 25, 0.15);
+  box-shadow: 0 8px 28px rgba(100, 190, 255, 0.22);
 }
 
 .movie-card img {
@@ -444,11 +476,80 @@ button {
   border: none;
   border-radius: 7px;
   padding: 10px 15px;
+  flex-shrink: 0;
 }
 
 .booking-window > h3 {
   margin-top: 25px;
   margin-bottom: 14px;
+}
+
+/* ========================================
+   SELECTED MOVIE POSTER IN BOOKING WINDOW
+======================================== */
+
+.booking-movie-info {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: 0;
+  width: 100%;
+  padding: 15px;
+  margin-bottom: 20px;
+  background: linear-gradient(120deg, #202d3b, #171717);
+  border: 1px solid rgba(168, 229, 255, 0.25);
+  border-radius: 12px;
+}
+
+.booking-movie-poster {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 125px;
+  min-width: 125px;
+  height: 180px;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 10px;
+  border: 2px solid #a8e5ff;
+  box-shadow: 0 5px 22px rgba(0, 0, 0, 0.7);
+  flex-shrink: 0;
+  background: #222;
+}
+
+.booking-movie-text {
+  flex: 1;
+  min-width: 0;
+  color: white;
+}
+
+.booking-movie-text h2 {
+  margin: 0 0 10px;
+  color: white;
+  font-size: 27px;
+}
+
+.booking-movie-text p {
+  margin: 7px 0;
+  color: #ddd;
+  line-height: 1.5;
+}
+
+.booking-movie-text small {
+  display: block;
+  color: #aaa;
+  margin-top: 10px;
+}
+
+.booking-genre {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 12px;
+  color: #dff6ff;
+  background: rgba(100, 180, 230, 0.15);
+  border: 1px solid rgba(160, 220, 255, 0.3);
+  border-radius: 20px;
+  font-size: 12px;
 }
 
 /* ========================================
@@ -475,6 +576,11 @@ button {
   background: #ffca19;
   color: black;
   border-color: #ffca19;
+}
+
+.booking-options button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ========================================
@@ -879,6 +985,62 @@ button {
 }
 
 /* ========================================
+   WINTER WONDERLAND SNOWFALL
+======================================== */
+
+.home-page::before,
+.home-page::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 20;
+  background-repeat: repeat;
+}
+
+.home-page::before {
+  background-image:
+    radial-gradient(3px 3px at 40px 60px, white 98%, transparent),
+    radial-gradient(2px 2px at 120px 180px, white 98%, transparent),
+    radial-gradient(3px 3px at 220px 100px, white 98%, transparent),
+    radial-gradient(2px 2px at 320px 250px, white 98%, transparent),
+    radial-gradient(3px 3px at 450px 150px, white 98%, transparent),
+    radial-gradient(2px 2px at 550px 300px, white 98%, transparent);
+  background-size: 600px 400px;
+  animation: winterSnowFall 14s linear infinite;
+  opacity: 0.55;
+}
+
+.home-page::after {
+  background-image:
+    radial-gradient(4px 4px at 100px 100px, white 98%, transparent),
+    radial-gradient(3px 3px at 250px 250px, white 98%, transparent),
+    radial-gradient(4px 4px at 400px 80px, white 98%, transparent),
+    radial-gradient(3px 3px at 500px 300px, white 98%, transparent);
+  background-size: 650px 450px;
+  animation: winterSnowFall 22s linear infinite;
+  opacity: 0.35;
+}
+
+@keyframes winterSnowFall {
+  from {
+    background-position: 0 -450px;
+  }
+
+  to {
+    background-position: 150px 900px;
+  }
+}
+
+/* Keep the snow effect behind the booking window */
+
+.booking-overlay {
+  z-index: 1000;
+}
+
+/* ========================================
    RESPONSIVE DESIGN
 ======================================== */
 
@@ -953,6 +1115,8 @@ button {
 
   .profile-area {
     font-size: 13px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
 
   .hero-section {
@@ -971,6 +1135,11 @@ button {
 
   .hero-description {
     font-size: 14px;
+  }
+
+  .winter-greeting {
+    font-size: 9px;
+    letter-spacing: 0.5px;
   }
 
   .hero-art {
@@ -1019,6 +1188,35 @@ button {
 
   .booking-heading {
     align-items: flex-start;
+    gap: 10px;
+  }
+
+  .booking-heading h2 {
+    font-size: 20px;
+  }
+
+  .booking-movie-info {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .booking-movie-poster {
+    width: 85px;
+    min-width: 85px;
+    height: 125px;
+  }
+
+  .booking-movie-text h2 {
+    font-size: 19px;
+  }
+
+  .booking-movie-text p {
+    font-size: 12px;
+  }
+
+  .booking-heading button {
+    padding: 8px 10px;
+    font-size: 12px;
   }
 
   .best-seat-box,
@@ -1035,5 +1233,16 @@ button {
 
   .seat-row {
     gap: 5px;
+  }
+}
+
+/* ========================================
+   REDUCE ANIMATION FOR ACCESSIBILITY
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page::before,
+  .home-page::after {
+    animation: none;
   }
 }

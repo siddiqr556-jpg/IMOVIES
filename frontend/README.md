@@ -1,16 +1,42 @@
-# React + Vite
+# IMovies – Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Overview
+The frontend of IMovies is developed using React.js and Vite. It provides the user interface for browsing movies, selecting theatres and showtimes, choosing seats, and proceeding with ticket booking.
 
-Currently, two official plugins are available:
+## Technologies Used
+- React.js
+- Vite
+- JavaScript
+- HTML5
+- CSS3
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
+- Welcome page
+- Movie browsing
+- City and theatre selection
+- Movie details
+- Showtime selection
+- Interactive seat selection
+- Ticket fare calculation
+- User signup and login
+- Booking confirmation interface
 
-## React Compiler
+## Installation
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+```
 
-## Expanding the ESLint configuration
+## Run the Application
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm run dev
+```
+
+Open the local URL displayed in the terminal.
+
+## Backend Connection
+The frontend communicates with the IMovies backend API for authentication and booking-related operations.
+
+## Project Note
+This frontend is part of the academic IMovies movie ticket booking system.

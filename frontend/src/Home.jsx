@@ -1,6 +1,7 @@
-
 import { useEffect, useState } from "react";
 import "./Home.css";
+import MovieDetails from "./MovieDetails";
+import UpcomingMovies from "./UpcomingMovies";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -45,13 +46,7 @@ const moviesByCity = {
       title: "Jailer 2",
       theatre: "Apsara Theatre",
       genre: "Action / Drama",
-      poster: "https://m.media-amazon.com/images/M/MV5BYmE0MTFjOTYtMWYxNC00YjFjLTlhNzYtMWQ5ZDEwNjRmYzE1XkEyXkFqcGc%40._V1_.jpg",
-    },
-    {
-      title: "Scene",
-      theatre: "Mukta A2 Cinemas",
-      genre: "Drama",
-      poster: "https://images.filmibeat.com/img/2026/09/scene-45801788958404.jpg",
+      poster: "https://akm-img-a-in.tosshub.com/indiatoday/images/story/202604/jailer-bts-video-leaked-online--makers-of-rajinikanths-film-issue-strict-warning-175308666-1x1.jpg?VersionId=Sowu_0nDFrtlALSGu0zH1I5JZNyGH.mH",
     },
   ],
 
@@ -135,7 +130,6 @@ const capacities = {
   "Apsara Theatre": 600,
   "Raja Theatre": 450,
   "Ramesh Theatre": 400,
-  "Mukta A2 Cinemas": 700,
   "Rohini Silver Screen": 350,
   "PVR Cinemas": 250,
   "Inox Theatre": 200,
@@ -156,14 +150,87 @@ const categories = [
   { name: "Second Class", price: 120, percent: 30, color: "#22a06b" },
 ];
 
-const dates = [
-  "16/12/2026",
-  "17/12/2026",
-  "18/12/2026",
-  "19/12/2026",
-];
-
 const times = ["10:00 AM", "1:30 PM", "6:00 PM", "9:30 PM"];
+
+/* ---------------- DATE AND TIME AVAILABILITY ---------------- */
+
+function formatDate(date) {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+
+  return `${day}/${month}/${year}`;
+}
+
+function timeToMinutes(time) {
+  const [clock, period] = time.split(" ");
+  let [hours, minutes] = clock.split(":").map(Number);
+
+  if (period === "PM" && hours !== 12) hours += 12;
+  if (period === "AM" && hours === 12) hours = 0;
+
+  return hours * 60 + minutes;
+}
+
+function getAvailableTimes(dateString, currentDate) {
+  if (!dateString) return [];
+
+  const [day, month, year] = dateString.split("/").map(Number);
+  const selectedDate = new Date(year, month - 1, day);
+
+  const today = new Date(
+    currentDate.getFullYear(),
+    currentDate.getMonth(),
+    currentDate.getDate()
+  );
+
+  const selectedDay = new Date(
+    selectedDate.getFullYear(),
+    selectedDate.getMonth(),
+    selectedDate.getDate()
+  );
+
+  if (selectedDay < today) return [];
+  if (selectedDay > today) return times;
+
+  const currentMinutes =
+    currentDate.getHours() * 60 + currentDate.getMinutes();
+
+  return times.filter((time) => timeToMinutes(time) > currentMinutes);
+}
+
+function getAvailableDates(currentDate) {
+  const availableDates = [];
+
+  for (let offset = 0; offset < 10; offset++) {
+    const date = new Date(
+      currentDate.getFullYear(),
+      currentDate.getMonth(),
+      currentDate.getDate() + offset
+    );
+
+    const formattedDate = formatDate(date);
+
+    if (getAvailableTimes(formattedDate, currentDate).length > 0) {
+      availableDates.push(formattedDate);
+    }
+
+    if (availableDates.length === 4) break;
+  }
+
+  return availableDates;
+}
+
+function getInitialBookingDate(currentDate) {
+  return getAvailableDates(currentDate)[0] || "";
+}
+
+function getInitialShowTime(currentDate) {
+  const firstDate = getInitialBookingDate(currentDate);
+  return getAvailableTimes(firstDate, currentDate)[0] || "";
+}
+
+/* ---------------- SEAT FUNCTIONS ---------------- */
 
 const bookedSeats = [
   "A3", "A4", "B7", "C2", "D8", "E3", "F7", "G2", "H9",
@@ -248,15 +315,97 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
   const [city, setCity] = useState("Rajampet");
   const [search, setSearch] = useState("");
   const [selectedMovie, setSelectedMovie] = useState(null);
+  const [detailsMovie, setDetailsMovie] = useState(null);
 
-  const [bookingDate, setBookingDate] = useState(dates[0]);
-  const [showTime, setShowTime] = useState(times[0]);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
+  const [bookingDate, setBookingDate] = useState(() =>
+    getInitialBookingDate(new Date())
+  );
+
+  const [showTime, setShowTime] = useState(() =>
+    getInitialShowTime(new Date())
+  );
+
   const [selectedSeats, setSelectedSeats] = useState([]);
-
   const [paymentStage, setPaymentStage] = useState("selection");
   const [paymentSuccess, setPaymentSuccess] = useState(null);
   const [isPaying, setIsPaying] = useState(false);
   const [paymentError, setPaymentError] = useState("");
+
+  const [showMyBookings, setShowMyBookings] = useState(false);
+  const [myBookings, setMyBookings] = useState([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingsError, setBookingsError] = useState("");
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = new Date();
+
+      setCurrentTime(now);
+
+      const latestDates = getAvailableDates(now);
+
+      if (!latestDates.length) return;
+
+      if (!latestDates.includes(bookingDate)) {
+        const nextDate = latestDates[0];
+        const nextTimes = getAvailableTimes(nextDate, now);
+
+        setBookingDate(nextDate);
+        setShowTime(nextTimes[0] || "");
+        setSelectedSeats([]);
+        setPaymentStage("selection");
+        setPaymentError("");
+        return;
+      }
+
+      const latestTimes = getAvailableTimes(bookingDate, now);
+
+      if (!latestTimes.length) {
+        const nextDate = latestDates[0];
+        const nextTimes = getAvailableTimes(nextDate, now);
+
+        setBookingDate(nextDate);
+        setShowTime(nextTimes[0] || "");
+        setSelectedSeats([]);
+        setPaymentStage("selection");
+        setPaymentError("");
+        return;
+      }
+
+      if (!latestTimes.includes(showTime)) {
+        setShowTime(latestTimes[0]);
+        setSelectedSeats([]);
+        setPaymentStage("selection");
+        setPaymentError(
+          "The previous showtime has passed. Please select another showtime."
+        );
+      }
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [bookingDate, showTime]);
+
+  const dates = getAvailableDates(currentTime);
+  const availableTimes = getAvailableTimes(bookingDate, currentTime);
+
+  useEffect(() => {
+    const handleUserLoggedIn = () => {
+      const token = localStorage.getItem("imoviesToken");
+
+      if (token && selectedSeats.length > 0 && selectedMovie) {
+        setPaymentError("");
+        setPaymentStage("payment");
+      }
+    };
+
+    window.addEventListener("userLoggedIn", handleUserLoggedIn);
+
+    return () => {
+      window.removeEventListener("userLoggedIn", handleUserLoggedIn);
+    };
+  }, [selectedSeats, selectedMovie]);
 
   const movies = moviesByCity[city] || [];
 
@@ -291,25 +440,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     ? [`${middleRow}10`, `${middleRow}11`]
     : [];
 
-  // AFTER SUCCESSFUL LOGIN, OPEN DEMO PAYMENT
-  useEffect(() => {
-    const handleUserLoggedIn = () => {
-      const token = localStorage.getItem("imoviesToken");
-
-      if (token && selectedSeats.length > 0 && selectedMovie) {
-        setPaymentError("");
-        setPaymentStage("payment");
-      }
-    };
-
-    window.addEventListener("userLoggedIn", handleUserLoggedIn);
-
-    return () => {
-      window.removeEventListener("userLoggedIn", handleUserLoggedIn);
-    };
-  }, [selectedSeats, selectedMovie]);
-
-  // AUTHENTICATION HEADERS
   const getAuthHeaders = () => {
     const token = localStorage.getItem("imoviesToken");
 
@@ -323,18 +453,82 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     };
   };
 
-  // OPEN MOVIE BOOKING
+  const fetchMyBookings = async () => {
+    setBookingsLoading(true);
+    setBookingsError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/bookings/my-bookings`,
+        {
+          method: "GET",
+          headers: getAuthHeaders(),
+        }
+      );
+
+      const result = await readResponse(response);
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load your bookings.");
+      }
+
+      setMyBookings(result.bookings || []);
+    } catch (error) {
+      console.error("My bookings error:", error);
+      setBookingsError(error.message || "Unable to load your bookings.");
+    } finally {
+      setBookingsLoading(false);
+    }
+  };
+
+  const openMyBookings = () => {
+    if (!localStorage.getItem("imoviesToken")) {
+      if (typeof onRequireAuth === "function") {
+        onRequireAuth();
+      } else {
+        setBookingsError("Please log in to view your bookings.");
+      }
+      return;
+    }
+
+    setShowMyBookings(true);
+    setSelectedMovie(null);
+    setDetailsMovie(null);
+    fetchMyBookings();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeMyBookings = () => {
+    setShowMyBookings(false);
+    setBookingsError("");
+  };
+
+  const openMovieDetails = (movie) => {
+    setDetailsMovie(movie);
+    setShowMyBookings(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeMovieDetails = () => {
+    setDetailsMovie(null);
+  };
+
   const openBooking = (movie) => {
+    const now = new Date();
+    const latestDate = getInitialBookingDate(now);
+    const latestTime = getInitialShowTime(now);
+
+    setDetailsMovie(null);
+    setShowMyBookings(false);
     setSelectedMovie(movie);
     setSelectedSeats([]);
-    setBookingDate(dates[0]);
-    setShowTime(times[0]);
+    setBookingDate(latestDate);
+    setShowTime(latestTime);
     setPaymentStage("selection");
     setPaymentSuccess(null);
     setPaymentError("");
   };
 
-  // CLOSE BOOKING
   const closeBooking = () => {
     if (isPaying) return;
 
@@ -345,7 +539,18 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     setPaymentError("");
   };
 
-  // SELECT OR DESELECT SEATS
+  const handleDateSelection = (date) => {
+    const latestTimes = getAvailableTimes(date, new Date());
+
+    if (!latestTimes.length) return;
+
+    setBookingDate(date);
+    setShowTime(latestTimes[0]);
+    setSelectedSeats([]);
+    setPaymentStage("selection");
+    setPaymentError("");
+  };
+
   const toggleSeat = (seat) => {
     if (
       bookedSeats.includes(seat.id) ||
@@ -369,7 +574,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     });
   };
 
-  // SELECT RECOMMENDED SEATS
   const selectBestSeats = () => {
     if (isPaying || paymentStage !== "selection") return;
 
@@ -378,26 +582,53 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     );
   };
 
-  // CONFIRM TICKETS: OPEN SIGNUP / LOGIN
   const continueToPayment = () => {
+    const latestTimes = getAvailableTimes(bookingDate, new Date());
+
+    if (!latestTimes.includes(showTime)) {
+      setPaymentError(
+        "This showtime is no longer available. Please select another future showtime."
+      );
+      setCurrentTime(new Date());
+      return;
+    }
+
     if (!selectedSeats.length) {
       alert("Please select your seats first.");
       return;
     }
 
-    if (typeof onRequireAuth !== "function") {
-      setPaymentError(
-        "Authentication screen could not be opened. Please check App.jsx."
-      );
+    const token = localStorage.getItem("imoviesToken");
+
+    if (token) {
+      setPaymentError("");
+      setPaymentStage("payment");
       return;
     }
 
-    setPaymentError("");
-    onRequireAuth();
+    if (typeof onRequireAuth === "function") {
+      setPaymentError("");
+      onRequireAuth();
+    } else {
+      setPaymentError(
+        "Authentication screen could not be opened. Please check App.jsx."
+      );
+    }
   };
 
-  // DEMO UPI PAYMENT AND BOOKING
   const payUsingUpiDemo = async () => {
+    const latestTimes = getAvailableTimes(bookingDate, new Date());
+
+    if (!latestTimes.includes(showTime)) {
+      setPaymentError(
+        "This showtime has passed. Please select another available showtime."
+      );
+      setCurrentTime(new Date());
+      setPaymentStage("selection");
+      setSelectedSeats([]);
+      return;
+    }
+
     if (!selectedMovie || selectedDetails.length === 0) {
       setPaymentError("Please select your movie and seats again.");
       return;
@@ -413,6 +644,7 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
         body: JSON.stringify({
           city,
           movieTitle: selectedMovie.title,
+          moviePoster: selectedMovie.poster,
           theatre: selectedMovie.theatre,
           showDate: bookingDate,
           showTime,
@@ -435,7 +667,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
       setPaymentSuccess(result.booking);
       setPaymentStage("success");
 
-      // OPEN THE DIGITAL TICKET AUTOMATICALLY
       if (typeof onBookingConfirmed === "function") {
         onBookingConfirmed(result.booking);
       } else {
@@ -451,15 +682,26 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
     }
   };
 
+  if (detailsMovie) {
+    return (
+      <MovieDetails
+        movie={detailsMovie}
+        details={null}
+        onClose={closeMovieDetails}
+        onBookTickets={() => openBooking(detailsMovie)}
+      />
+    );
+  }
+
   return (
     <div className="home-page">
-      {/* NAVIGATION BAR */}
       <nav className="navbar">
         <h1 className="logo">IMOVIES</h1>
 
         <div className="nav-links">
-          <a href="#home">Home</a>
-          <a href="#movies">Movies</a>
+          <a href="#home" onClick={closeMyBookings}>Home</a>
+          <a href="#movies" onClick={closeMyBookings}>Movies</a>
+          <a href="#upcoming-movies" onClick={closeMyBookings}>Upcoming</a>
         </div>
 
         <div className="city-selector">
@@ -470,6 +712,8 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
             onChange={(event) => {
               setCity(event.target.value);
               setSearch("");
+              setShowMyBookings(false);
+              setDetailsMovie(null);
             }}
           >
             {cities.map((item) => (
@@ -485,6 +729,10 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
             <>
               <span>Welcome, {user.name}</span>
 
+              <button className="profile-btn" onClick={openMyBookings}>
+                My Bookings
+              </button>
+
               <button className="profile-btn" onClick={onLogout}>
                 Logout
               </button>
@@ -495,107 +743,350 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
         </div>
       </nav>
 
-      {/* HERO SECTION */}
-      <section className="hero-section" id="home">
-        <div className="hero-content">
-          <p className="hero-eyebrow">
-            YOUR CINEMA EXPERIENCE STARTS HERE
-          </p>
+      {showMyBookings && (
+        <section
+          style={{
+            padding: "35px 5%",
+            minHeight: "60vh",
+            background: "#101010",
+            color: "white",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "15px",
+              marginBottom: "25px",
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: "30px", marginBottom: "8px" }}>
+                My Bookings
+              </h2>
+              <p style={{ color: "#aaa" }}>
+                Your saved movie tickets and booking history.
+              </p>
+            </div>
 
-          <h2>
-            Discover Movies.
-            <br />
-            Book Your Experience.
-          </h2>
-
-          <p className="hero-description">
-            Explore movies, find your favourite theatre and book your tickets.
-          </p>
-
-          <a href="#movies" className="explore-btn">
-            Explore Movies
-          </a>
-        </div>
-
-        <div className="hero-art">
-          {movies.slice(0, 3).map((movie, index) => (
-            <div
-              className={`hero-poster poster-${index + 1}`}
-              key={movie.title}
+            <button
+              onClick={closeMyBookings}
+              style={{
+                padding: "11px 20px",
+                background: "#ed101c",
+                color: "white",
+                border: "none",
+                borderRadius: "7px",
+                cursor: "pointer",
+              }}
             >
-              <img src={movie.poster} alt={movie.title} />
-              <span>{movie.title}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+              Back to Movies
+            </button>
+          </div>
 
-      {/* MOVIES SECTION */}
-      <section className="movies-section" id="movies">
-        <div className="section-heading">
-          <h2>Now Showing</h2>
-          <span>
-            {movies.length} movies in {city}
-          </span>
-        </div>
-
-        <input
-          className="movie-search"
-          placeholder="Search movies..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-
-        <div className="movie-grid">
-          {filteredMovies.map((movie) => (
-            <div className="movie-card" key={movie.title}>
-              <img
-                src={movie.poster}
-                alt={movie.title}
-                onError={(event) => {
-                  event.currentTarget.onerror = null;
-                  event.currentTarget.src =
-                    "https://placehold.co/500x750/171717/FFFFFF?text=Poster+Unavailable";
-                }}
-              />
-
-              <div className="movie-info">
-                <h3>{movie.title}</h3>
-                <p>{movie.genre}</p>
-                <p>📍 {movie.theatre}</p>
-
-                <button onClick={() => openBooking(movie)}>
-                  Book Tickets
-                </button>
-              </div>
-            </div>
-          ))}
-
-          {filteredMovies.length === 0 && (
-            <p>No movies found.</p>
+          {bookingsLoading && (
+            <p style={{ color: "#ddd" }}>Loading your bookings...</p>
           )}
-        </div>
-      </section>
 
-      {/* BOOKING WINDOW */}
+          {bookingsError && (
+            <div
+              style={{
+                padding: "15px",
+                color: "#ff7777",
+                background: "#321818",
+                borderRadius: "8px",
+                marginBottom: "20px",
+              }}
+            >
+              {bookingsError}
+              <button
+                onClick={fetchMyBookings}
+                style={{
+                  display: "block",
+                  marginTop: "12px",
+                  padding: "8px 15px",
+                  cursor: "pointer",
+                }}
+              >
+                Try Again
+              </button>
+            </div>
+          )}
+
+          {!bookingsLoading && !bookingsError && myBookings.length === 0 && (
+            <div
+              style={{
+                padding: "35px",
+                textAlign: "center",
+                background: "#1b1b1b",
+                borderRadius: "12px",
+              }}
+            >
+              <h3>No bookings yet!</h3>
+              <p style={{ color: "#aaa" }}>
+                Your confirmed movie tickets will appear here.
+              </p>
+            </div>
+          )}
+
+          {!bookingsLoading && myBookings.length > 0 && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                gap: "22px",
+              }}
+            >
+              {myBookings.map((booking) => (
+                <div
+                  key={booking.bookingReference}
+                  style={{
+                    background: "#202020",
+                    border: "1px solid #393939",
+                    borderRadius: "12px",
+                    overflow: "hidden",
+                  }}
+                >
+                  {booking.moviePoster ? (
+                    <img
+                      src={booking.moviePoster}
+                      alt={booking.movieTitle}
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src =
+                          "https://placehold.co/500x300/171717/FFFFFF?text=Movie+Poster";
+                      }}
+                      style={{
+                        width: "100%",
+                        height: "230px",
+                        objectFit: "cover",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        height: "120px",
+                        display: "grid",
+                        placeItems: "center",
+                        background: "#303030",
+                        fontSize: "22px",
+                        fontWeight: "bold",
+                      }}
+                    >
+                      {booking.movieTitle}
+                    </div>
+                  )}
+
+                  <div style={{ padding: "18px" }}>
+                    <h3 style={{ margin: "0 0 12px" }}>
+                      {booking.movieTitle}
+                    </h3>
+
+                    <p style={{ color: "#ccc", margin: "7px 0" }}>
+                      📍 {booking.theatre}, {booking.city}
+                    </p>
+
+                    <p style={{ color: "#ccc", margin: "7px 0" }}>
+                      📅 {booking.showDate}
+                    </p>
+
+                    <p style={{ color: "#ccc", margin: "7px 0" }}>
+                      🕒 {booking.showTime}
+                    </p>
+
+                    <p style={{ color: "#ccc", margin: "7px 0" }}>
+                      Seats:{" "}
+                      {booking.seats
+                        .map((seat) => seat.seatNumber)
+                        .join(", ")}
+                    </p>
+
+                    <p style={{ color: "#ffca19", fontWeight: "bold" }}>
+                      Total: ₹{booking.totalAmount}
+                    </p>
+
+                    <p style={{ color: "#4ade80", fontSize: "13px" }}>
+                      ✓ {booking.paymentStatus}
+                    </p>
+
+                    <p
+                      style={{
+                        color: "#aaa",
+                        fontSize: "12px",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      Reference: {booking.bookingReference}
+                    </p>
+
+                    <button
+                      onClick={() => {
+                        window.location.href =
+                          `/ticket/${encodeURIComponent(
+                            booking.bookingReference
+                          )}`;
+                      }}
+                      style={{
+                        width: "100%",
+                        padding: "12px",
+                        marginTop: "10px",
+                        background: "#ed101c",
+                        color: "white",
+                        border: "none",
+                        borderRadius: "7px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                      }}
+                    >
+                      View Digital Ticket & QR
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {!showMyBookings && (
+        <>
+          <section className="hero-section" id="home">
+            <div className="hero-content">
+              <p className="winter-greeting">
+                ❄ WINTER WONDERLAND · MERRY CHRISTMAS & HAPPY NEW YEAR ❄
+              </p>
+
+              <p className="hero-eyebrow">
+                YOUR CINEMA EXPERIENCE STARTS HERE
+              </p>
+
+              <h2>
+                Discover Movies.
+                <br />
+                Book Your Experience.
+              </h2>
+
+              <p className="hero-description">
+                Explore movies, find your favourite theatre and book your tickets.
+              </p>
+
+              <a href="#movies" className="explore-btn">
+                Explore Movies
+              </a>
+            </div>
+
+            <div className="hero-art">
+              {movies.slice(0, 3).map((movie, index) => (
+                <div
+                  className={`hero-poster poster-${index + 1}`}
+                  key={movie.title}
+                >
+                  <img
+                    src={movie.poster}
+                    alt={movie.title}
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src =
+                        "https://placehold.co/500x750/171717/FFFFFF?text=Poster+Unavailable";
+                    }}
+                  />
+                  <span>{movie.title}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="movies-section" id="movies">
+            <div className="section-heading">
+              <h2>Now Showing</h2>
+              <span>
+                {movies.length} movies in {city}
+              </span>
+            </div>
+
+            <input
+              className="movie-search"
+              placeholder="Search movies..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+
+            <div className="movie-grid">
+              {filteredMovies.map((movie) => (
+                <div className="movie-card" key={movie.title}>
+                  <img
+                    src={movie.poster}
+                    alt={movie.title}
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src =
+                        "https://placehold.co/500x750/171717/FFFFFF?text=Poster+Unavailable";
+                    }}
+                  />
+
+                  <div className="movie-info">
+                    <h3>{movie.title}</h3>
+                    <p>{movie.genre}</p>
+                    <p>📍 {movie.theatre}</p>
+
+                    <button
+                      type="button"
+                      onClick={() => openMovieDetails(movie)}
+                    >
+                      View Details
+                    </button>
+
+                    <button onClick={() => openBooking(movie)}>
+                      Book Tickets
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {filteredMovies.length === 0 && <p>No movies found.</p>}
+            </div>
+          </section>
+
+          <UpcomingMovies />
+        </>
+      )}
+
       {selectedMovie && (
         <div className="booking-overlay" onClick={closeBooking}>
           <div
             className="booking-window"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* BOOKING HEADER */}
             <div className="booking-heading">
-              <div>
-                <h2>Book Your Tickets</h2>
+              <div className="booking-movie-info">
+                <img
+                  className="booking-movie-poster"
+                  src={selectedMovie.poster}
+                  alt={`${selectedMovie.title} poster`}
+                  onError={(event) => {
+                    event.currentTarget.onerror = null;
+                    event.currentTarget.src =
+                      "https://placehold.co/300x450/171717/FFFFFF?text=Poster+Unavailable";
+                  }}
+                />
 
-                <p>
-                  {selectedMovie.title} · {city} · {selectedMovie.theatre}
-                </p>
+                <div className="booking-movie-text">
+                  <h2>Book Your Tickets</h2>
 
-                <small>
-                  {capacity} seats in this sample auditorium
-                </small>
+                  <p>
+                    {selectedMovie.title} · {city} · {selectedMovie.theatre}
+                  </p>
+
+                  <small>
+                    {capacity} seats in this sample auditorium
+                  </small>
+
+                  <span className="booking-genre">
+                    {selectedMovie.genre}
+                  </span>
+                </div>
               </div>
 
               <button onClick={closeBooking} disabled={isPaying}>
@@ -603,7 +1094,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
               </button>
             </div>
 
-            {/* SELECT DATE */}
             <h3>Select Date</h3>
 
             <div className="booking-options">
@@ -612,30 +1102,36 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                   key={date}
                   className={bookingDate === date ? "active" : ""}
                   disabled={isPaying || paymentStage !== "selection"}
-                  onClick={() => setBookingDate(date)}
+                  onClick={() => handleDateSelection(date)}
                 >
                   {date}
                 </button>
               ))}
             </div>
 
-            {/* SELECT SHOW TIME */}
             <h3>Select Show Time</h3>
 
             <div className="booking-options">
-              {times.map((time) => (
+              {availableTimes.map((time) => (
                 <button
                   key={time}
                   className={showTime === time ? "active" : ""}
                   disabled={isPaying || paymentStage !== "selection"}
-                  onClick={() => setShowTime(time)}
+                  onClick={() => {
+                    setShowTime(time);
+                    setSelectedSeats([]);
+                    setPaymentError("");
+                  }}
                 >
                   {time}
                 </button>
               ))}
+
+              {availableTimes.length === 0 && (
+                <p>No shows are currently available for this date.</p>
+              )}
             </div>
 
-            {/* SEAT CATEGORIES */}
             <h3>Seat Categories & Prices</h3>
 
             <div className="category-cards">
@@ -651,12 +1147,8 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
               ))}
             </div>
 
-            {/* SCREEN */}
-            <div className="screen-label">
-              SCREEN
-            </div>
+            <div className="screen-label">SCREEN</div>
 
-            {/* SEAT LEGEND */}
             <div className="seat-legend">
               <span>🟩 Available</span>
               <span>🟥 Booked</span>
@@ -664,7 +1156,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
               <span>🟨 Best view</span>
             </div>
 
-            {/* SEAT MAP */}
             <div className="seat-map">
               {categories.map((category) => {
                 const categoryRows = rows.filter(
@@ -724,7 +1215,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
               })}
             </div>
 
-            {/* BEST SEATS */}
             <div className="best-seat-box">
               <div>
                 <b>⭐ Best viewing seats</b>
@@ -741,7 +1231,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
               </button>
             </div>
 
-            {/* BOOKING SUMMARY */}
             <div className="booking-summary">
               <h3>Booking Summary</h3>
 
@@ -780,7 +1269,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                 Total: ₹{paymentSuccess?.totalAmount ?? totalPrice}
               </h2>
 
-              {/* ERROR MESSAGE */}
               {paymentError && (
                 <div
                   style={{
@@ -795,13 +1283,16 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                 </div>
               )}
 
-              {/* CONFIRM TICKETS */}
               {paymentStage === "selection" && (
                 <>
                   <button
                     className="confirm-booking"
                     onClick={continueToPayment}
-                    disabled={!selectedSeats.length || isPaying}
+                    disabled={
+                      !selectedSeats.length ||
+                      isPaying ||
+                      !availableTimes.includes(showTime)
+                    }
                   >
                     Confirm Tickets · ₹{totalPrice}
                   </button>
@@ -812,7 +1303,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                 </>
               )}
 
-              {/* DEMO UPI PAYMENT */}
               {paymentStage === "payment" && (
                 <div
                   style={{
@@ -844,14 +1334,14 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                   </div>
 
                   <p style={{ color: "#aaa", fontSize: "13px" }}>
-                    This is a college project simulation. No real UPI
+                    This is a college project simulation. No UPI
                     transaction takes place and no money is charged.
                   </p>
 
                   <button
                     className="confirm-booking"
                     onClick={payUsingUpiDemo}
-                    disabled={isPaying}
+                    disabled={isPaying || !availableTimes.includes(showTime)}
                   >
                     {isPaying
                       ? "Processing Demo Payment..."
@@ -872,7 +1362,6 @@ function Home({ onLogout, user, onRequireAuth, onBookingConfirmed }) {
                 </div>
               )}
 
-              {/* BOOKING CONFIRMED */}
               {paymentStage === "success" && paymentSuccess && (
                 <div
                   style={{
